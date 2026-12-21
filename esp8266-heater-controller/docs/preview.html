@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Water heater dashboard (preview)</title>
+<meta name="claude:search" content="Dark phone-style dashboard for a smart water heater. Shows device time, a heater on/off switch, voltage, current, power and energy tiles, and a daily on/off timer. Runs on simulated data as a preview of an ESP8266 power monitor page.">
+<style>
+:root{--bg:#171717;--card:#222;--line:#313131;--text:#f4f4f4;--mute:#a3a3a3}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.wrap{max-width:480px;margin:0 auto}
+.head{display:flex;justify-content:space-between;align-items:center;margin:6px 2px 14px}
+.title{font-size:22px;font-weight:600}
+.sub{font-size:14px;color:var(--mute);margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top{align-items:flex-start}
+.lbl{font-size:14px;color:var(--mute)}
+.ttl{font-size:17px;font-weight:600}
+.clock{font-size:36px;font-weight:600;margin:4px 0 2px;letter-spacing:.5px}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.badge{font-size:13px;padding:4px 10px;border-radius:8px;white-space:nowrap}
+.green{color:#4ade80;background:rgba(74,222,128,.14)}
+.red{color:#f87171;background:rgba(248,113,113,.14)}
+.amber{color:#fbbf24;background:rgba(251,191,36,.14)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.grid .card{margin:0}
+.val{font-size:28px;font-weight:600;margin-top:6px}
+.val small{font-size:14px;font-weight:400;color:var(--mute)}
+.frow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.frow span{color:var(--mute);font-size:15px}
+select{width:58%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background-color:#1b1b1b;color:var(--text);font-size:16px;-webkit-appearance:none;appearance:none;background-repeat:no-repeat;background-position:right 12px center;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23f4f4f4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>")}
+option{background:#222;color:#f4f4f4}
+.alert{border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:14px;line-height:1.4}
+.link{background:none;border:0;color:#60a5fa;font-size:14px;padding:0;cursor:pointer}
+.sw{position:relative;width:52px;height:30px;flex:none;display:block}
+.sw input{position:absolute;top:0;left:0;width:100%;height:100%;margin:0;opacity:0;z-index:2;cursor:pointer}
+.sw span{position:absolute;top:0;left:0;right:0;bottom:0;border-radius:16px;border:1.5px solid #5a5a5a;transition:.2s}
+.sw span:after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#777;transition:.2s}
+.sw input:checked+span{background:#16a34a;border-color:#16a34a}
+.sw input:checked+span:after{background:#fff;transform:translateX(22px)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="alert amber">Preview with simulated data. No real heater is connected.</div>
+
+<div class="head">
+  <div>
+    <div class="title">Water heater</div>
+    <div class="sub">Connected to device Wi-Fi</div>
+  </div>
+  <span class="badge amber" id="online">Connecting</span>
+</div>
+
+<div id="alerts"></div>
+
+<div class="card">
+  <div class="row top">
+    <div>
+      <div class="lbl">Device time</div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="sub" id="date">Time not set</div>
+    </div>
+    <span class="badge amber" id="timeBadge">Not set</span>
+  </div>
+  <hr>
+  <div class="row">
+    <div class="sub" id="clockNote">Waiting for phone time</div>
+    <button class="link" id="syncBtn">Sync with phone</button>
+  </div>
+</div>
+
+<div class="card row">
+  <div>
+    <div class="ttl">Water heater</div>
+    <div class="sub" id="heaterSub">Heater is off</div>
+  </div>
+  <label class="sw"><input type="checkbox" id="heaterToggle"><span></span></label>
+</div>
+
+<div class="grid">
+  <div class="card"><div class="lbl">AC Volt</div><div class="val"><span id="v">--</span> <small>V</small></div></div>
+  <div class="card"><div class="lbl">Amps</div><div class="val"><span id="a">--</span> <small>A</small></div></div>
+  <div class="card"><div class="lbl">Power</div><div class="val"><span id="w">--</span> <small>W</small></div></div>
+  <div class="card"><div class="lbl">Energy</div><div class="val"><span id="e">--</span> <small>kWh</small></div></div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <div>
+      <div class="ttl">Timer enabled</div>
+      <div class="sub" id="timerSub">Timer is off</div>
+    </div>
+    <label class="sw"><input type="checkbox" id="timerToggle"><span></span></label>
+  </div>
+  <hr>
+  <div class="frow"><span>Timer ON time</span><select id="onTime"></select></div>
+  <div class="frow"><span>Timer OFF time</span><select id="offTime"></select></div>
+</div>
+
+</div>
+
+<script>
+(function () {
+  var st = { relay: false, schedule: true, savedEnabled: true, onTime: "06:00", offTime: "07:00",
+             epoch: 0, setAt: 0, energy: 3.42, last: Date.now() };
+  window.fetch = async function (url) {
+    var u = new URL(url, "http://device"), q = u.searchParams, path = u.pathname;
+    if (path === "/settime") { st.epoch = +q.get("epoch"); st.setAt = Date.now(); }
+    if (path === "/relay") { st.relay = q.get("state") === "on"; st.schedule = false; }
+    if (path === "/schedule") {
+      st.onTime = q.get("on"); st.offTime = q.get("off");
+      var en = q.get("enabled");
+      if (en === "1" || en === "0") { st.savedEnabled = en === "1"; st.schedule = st.savedEnabled; }
+    }
+    if (path === "/data") {
+      var now = Date.now(), p = st.relay ? 1980 + Math.random() * 20 : 0;
+      st.energy += p / 1000 * (now - st.last) / 3600000 * 60;
+      st.last = now;
+      var epoch = st.epoch ? st.epoch + Math.floor((now - st.setAt) / 1000) : 0;
+      return new Response(JSON.stringify({
+        ok: true, voltage: 220.4 + Math.random() * 0.3, current: p / 220.4, power: p,
+        energy: st.energy, relay: st.relay, schedule: st.schedule, savedEnabled: st.savedEnabled,
+        fault: false, latched: false, faultMsg: "", onTime: st.onTime, offTime: st.offTime, epoch: epoch
+      }), { headers: { "Content-Type": "application/json" } });
+    }
+    return new Response("ok");
+  };
+})();
+</script>
+<script>
+window.onerror = function (m, src, line) {
+  var a = document.getElementById("alerts");
+  if (a) a.innerHTML = '<div class="alert red">Script error: ' + m + ' (line ' + line + ')</div>';
+};
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => (n < 10 ? "0" : "") + n;
+
+let serverEpoch = 0, lastSync = Date.now();
+let loaded = false, autoTried = false, lockUntil = 0, busy = false;
+
+const tf = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit",
+  second: "2-digit", hourCycle: "h23"
+});
+const df = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", weekday: "short", day: "numeric",
+  month: "short", year: "numeric"
+});
+
+function dateText(d) {
+  const p = {};
+  df.formatToParts(d).forEach(x => p[x.type] = x.value);
+  return p.weekday + ", " + p.day + " " + p.month + " " + p.year;
+}
+
+function tick() {
+  if (serverEpoch > 0) {
+    const cur = serverEpoch + Math.floor((Date.now() - lastSync) / 1000);
+    const d = new Date(cur * 1000);
+    $("clock").textContent = tf.format(d);
+    $("date").textContent = dateText(d);
+  } else {
+    $("clock").textContent = "--:--:--";
+    $("date").textContent = "Time not set";
+  }
+}
+setInterval(tick, 1000);
+
+const toMin = v => { const p = v.split(":"); return (+p[0]) * 60 + (+p[1]); };
+const label = m => {
+  const h = Math.floor(m / 60), mm = m % 60;
+  return ((h % 12) || 12) + ":" + pad(mm) + (h < 12 ? "am" : "pm");
+};
+
+function fillSel(sel, value) {
+  const set = {};
+  for (let m = 0; m < 1440; m += 15) set[m] = 1;
+  set[toMin(value)] = 1;
+  sel.innerHTML = "";
+  Object.keys(set).map(Number).sort((a, b) => a - b).forEach(m => {
+    const o = document.createElement("option");
+    o.value = pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+    o.textContent = label(m);
+    sel.appendChild(o);
+  });
+  sel.value = value;
+}
+
+async function api(url) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 10000);
+  try { return await fetch(url, { signal: c.signal }); }
+  finally { clearTimeout(t); }
+}
+
+function setOnline(on) {
+  const b = $("online");
+  b.textContent = on ? "Online" : "Offline";
+  b.className = "badge " + (on ? "green" : "red");
+}
+
+async function updateData() {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await api("/data");
+    const d = await r.json();
+    setOnline(true);
+
+    if (d.ok) {
+      $("v").textContent = d.voltage.toFixed(2);
+      $("a").textContent = d.current.toFixed(1);
+      $("w").textContent = Math.round(d.power);
+      $("e").textContent = d.energy.toFixed(2);
+    } else {
+      ["v", "a", "w", "e"].forEach(i => $(i).textContent = "--");
+    }
+
+    if (Date.now() > lockUntil) {
+      $("heaterToggle").checked = d.relay;
+      $("timerToggle").checked = d.schedule;
+    }
+    $("heaterSub").textContent = d.relay ? "Heater is on" : "Heater is off";
+    $("timerSub").textContent = d.schedule ? "Timer is on" :
+      (d.savedEnabled ? "Timer paused (manual override)" : "Timer is off");
+
+    if (!loaded) {
+      fillSel($("onTime"), d.onTime);
+      fillSel($("offTime"), d.offTime);
+      loaded = true;
+    }
+
+    let h = "";
+    if (d.fault) h += '<div class="alert red">' + d.faultMsg + (d.latched ? '. Do not use the heater until it has been checked.' : '. Turn the heater on to reset.') + '</div>';
+    if (!d.ok) h += '<div class="alert red">Sensor error: check the PZEM wiring.</div>';
+    if (d.epoch <= 0) h += '<div class="alert amber">Clock not set: the timer will not run until the phone time is synced.</div>';
+    $("alerts").innerHTML = h;
+
+    if (d.epoch > 0) {
+      serverEpoch = d.epoch;
+      lastSync = Date.now();
+      $("timeBadge").textContent = "Time set";
+      $("timeBadge").className = "badge green";
+      $("clockNote").textContent = "Clock is running";
+    } else {
+      serverEpoch = 0;
+      $("timeBadge").textContent = "Not set";
+      $("timeBadge").className = "badge amber";
+      $("clockNote").textContent = "Waiting for phone time";
+      if (!autoTried) { autoTried = true; syncPhone(); }
+    }
+  } catch (e) {
+    setOnline(false);
+    $("alerts").innerHTML = '<div class="alert red">Cannot read data: ' + e.message + '</div>';
+  } finally {
+    busy = false;
+  }
+}
+
+async function syncPhone() {
+  $("clockNote").textContent = "Syncing...";
+  try {
+    await api("/settime?epoch=" + Math.floor(Date.now() / 1000));
+  } catch (e) {}
+  await updateData();
+}
+$("syncBtn").addEventListener("click", syncPhone);
+
+$("heaterToggle").addEventListener("change", async e => {
+  const box = e.target;
+  lockUntil = Date.now() + 1500;
+  try {
+    await api("/relay?state=" + (box.checked ? "on" : "off"));
+  } catch (x) {
+    box.checked = !box.checked;
+    setOnline(false);
+  }
+  lockUntil = 0;
+  updateData();
+});
+
+async function saveSchedule(enabled) {
+  lockUntil = Date.now() + 1500;
+  try {
+    await api("/schedule?on=" + encodeURIComponent($("onTime").value) +
+      "&off=" + encodeURIComponent($("offTime").value) +
+      "&enabled=" + enabled);
+  } catch (e) {
+    setOnline(false);
+  }
+  lockUntil = 0;
+  updateData();
+}
+
+$("timerToggle").addEventListener("change", e => saveSchedule(e.target.checked ? 1 : 0));
+$("onTime").addEventListener("change", () => saveSchedule(2));
+$("offTime").addEventListener("change", () => saveSchedule(2));
+
+setInterval(updateData, 2000);
+updateData();
+</script>
+</body>
+</html>
